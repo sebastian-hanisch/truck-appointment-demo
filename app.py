@@ -350,7 +350,7 @@ with st.expander("📐 Mathematische Formulierung"):
     # erklaerseite:lesehilfe:start (erzeugt von tools/set_demo_explainer.py (Website-Repo) aus tools/content/explainers/lkw-terminvergabe-erklaert.json, nicht von Hand ändern)
     st.markdown(
         r"""
-**Lesehilfe.** Gegeben sind LKW mit Wunschzeit und Bearbeitungsdauer und eine Anzahl gleichartiger Tore. Gesucht ist für jeden LKW ein Tor und eine Startzeit nicht vor der Wunschzeit, ohne Überlappung am selben Tor, mit möglichst kleiner Gesamtwartezeit.
+**Lesehilfe.** Gegeben sind LKW mit Wunschzeit und Bearbeitungsdauer und eine Anzahl identischer paralleler Tore. Gesucht ist für jeden LKW ein Tor und eine Startzeit nicht vor der Wunschzeit, ohne Überlappung am selben Tor, mit möglichst kleiner Gesamtwartezeit.
 
 | Symbol | Bedeutung |
 |---|---|
@@ -373,7 +373,7 @@ Freigabeterminen**, in der Drei-Feld-Notation von Graham et al. als $P_m \mid r_
 bezeichnet. Gegeben:
 
 - eine Menge von $n$ **LKW** (Aufträge) $J = \{1, \ldots, n\}$
-- eine Menge von $m$ **Toren** (Maschinen) $D = \{1, \ldots, m\}$
+- eine Menge von $m$ **Toren** (identische parallele Maschinen) $D = \{1, \ldots, m\}$
 - eine **Wunschzeit** (Freigabetermin) $r_i \geq 0$ je LKW $i$ (`preferred_times` in
   `tas_data.py`)
 - eine **Bearbeitungsdauer** $p_i \geq 0$ je LKW $i$ (`service_times`)
