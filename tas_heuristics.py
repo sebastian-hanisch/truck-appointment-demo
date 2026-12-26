@@ -21,9 +21,8 @@ Maschinen-Scheduling mit Freigabeterminen.
   verfügbaren (Wunschzeit erreicht), noch nicht eingeplanten LKW der mit der
   kürzesten Bearbeitungsdauer gewählt ("SPT unter den verfügbaren LKW").
   Siehe Korrektur-Hinweis unten - eine naive, statische SPT-Sortierung
-  (unabhängig von der Wunschzeit) wurde beim Benchmarking als der ERD-Regel
-  systematisch unterlegen erkannt und durch diese ereignisgesteuerte Version
-  ersetzt.
+  (unabhängig von der Wunschzeit) wurde beim Benchmarking durch diese
+  ereignisgesteuerte Version ersetzt.
 
 Alle drei geben (dock_of_truck, start_of_truck) zurück: Arrays der Länge
 n_trucks mit dem zugewiesenen Tor-Index bzw. der zugewiesenen Startzeit
@@ -31,18 +30,16 @@ n_trucks mit dem zugewiesenen Tor-Index bzw. der zugewiesenen Startzeit
 
 Zwei Erweiterungen wurden geprüft und wieder verworfen (Details im README):
 eine statische, nur nach Bearbeitungsdauer sortierende SPT-Konstruktion
-(siehe oben - durch die ereignisgesteuerte Version ersetzt, da sie in einer
-Stichprobe über 240 Zufallsinstanzen nie besser und oft schlechter als die
-ereignisgesteuerte Version war) sowie zwei lokale Verbesserungsschritte auf
+(siehe oben - in 40 Zufallsinstanzen mit 24 LKW und 4 Toren in allen 40
+schlechter als die ereignisgesteuerte Version; ein Gegenbeispiel, in dem sie
+besser ist, steht in den Tests) sowie zwei lokale Verbesserungsschritte auf
 der ereignisgesteuerten SPT-Konstruktion (Einzel-LKW-Neuplatzierung und
-paarweiser Tausch zweier LKW) - beide fanden in 0 von 300 Testinstanzen
-irgendeine Verbesserung. Lässt sich zeigen: bei einer ereignisgesteuerten
-Konstruktion, die jeden LKW bei seiner Einplanung bereits gegen alle zu dem
-Zeitpunkt bekannten Alternativen optimal platziert, kann eine nachträgliche
-Neubetrachtung einzelner LKW gegen die *vollständige* Endkonfiguration nie
-einen früheren Slot finden als zum Einplanungszeitpunkt (die Endkonfiguration
-enthält immer mindestens so viele Buchungen wie zum Einplanungszeitpunkt
-bekannt waren, nie weniger) - ein beweisbarer, nicht nur empirischer Befund.
+paarweiser Tausch zweier LKW). Beide können die Gesamtwartezeit nicht senken:
+Ein Tausch vertauscht nur die beiden Startzeiten, ihre Summe bleibt gleich.
+Und weil jeder LKW bei seiner Einplanung bereits den frühesten Slot erhält,
+kann eine nachträgliche Neubetrachtung gegen die *vollständige*
+Endkonfiguration (die mindestens so viele Buchungen enthält) nie einen
+früheren Slot finden.
 """
 
 import numpy as np
@@ -121,9 +118,10 @@ def spt_schedule(preferred_times, service_times, n_docks):
 
     Anders als eine statische, nur nach Bearbeitungsdauer sortierte
     Konstruktion (siehe Moduldocstring) berücksichtigt diese Version die
-    Wunschzeit bei jeder Entscheidung direkt mit - dadurch in einer
-    Stichprobe über 240 Zufallsinstanzen nie schlechter und meist deutlich
-    besser (siehe test_spt_dominates_naive_spt_ordering)."""
+    Wunschzeit bei jeder Entscheidung direkt mit. In 40 Zufallsinstanzen war
+    sie in allen 40 besser (test_spt_dominates_naive_static_spt_ordering);
+    in jedem Fall besser ist sie nicht
+    (test_static_spt_can_beat_event_driven_spt)."""
     n = len(preferred_times)
     if n == 0:
         return np.array([], dtype=int), np.array([])

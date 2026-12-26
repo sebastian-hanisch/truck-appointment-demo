@@ -313,7 +313,7 @@ def test_spt_dominates_naive_static_spt_ordering():
         order = sorted(range(len(preferred)), key=lambda i: service[i])
         return _construct(order, preferred, service, n_docks)
 
-    worse_count = 0
+    better_count = 0
     deltas = []
     for seed in range(1, 41):
         preferred, service, peaks = generate_appointments(24, 4, seed=seed, peak_concentration=0.6, n_peaks=2)
@@ -321,11 +321,47 @@ def test_spt_dominates_naive_static_spt_ordering():
         dock_dyn, start_dyn = spt_schedule(preferred, service, 4)
         w_naive = evaluate_schedule(preferred, service, dock_naive, start_naive)["avg_waiting_min"]
         w_dyn = evaluate_schedule(preferred, service, dock_dyn, start_dyn)["avg_waiting_min"]
-        if w_dyn > w_naive + 1e-6:
-            worse_count += 1
+        if w_dyn < w_naive - 1e-6:
+            better_count += 1
         deltas.append(w_naive - w_dyn)
-    assert worse_count == 0
-    assert sum(deltas) / len(deltas) > 0.0
+    assert better_count == 40
+    assert sum(deltas) / len(deltas) == pytest.approx(14.1, abs=0.05)
+
+
+def test_static_spt_can_beat_event_driven_spt():
+    """README-Gegenbeispiel: ein Tor, langer LKW sofort, kurzer ab Minute 30.
+    Ereignisgesteuert startet der lange zuerst (Wartezeit 70), statisch
+    sortiert wartet das Tor auf den kurzen (Gesamtwartezeit 31)."""
+    preferred = np.array([0.0, 30.0])
+    service = np.array([100.0, 1.0])
+    static = _construct([1, 0], preferred, service, 1)
+    dynamic = spt_schedule(preferred, service, 1)
+    assert evaluate_schedule(preferred, service, *static)["total_waiting_min"] == pytest.approx(31.0)
+    assert evaluate_schedule(preferred, service, *dynamic)["total_waiting_min"] == pytest.approx(70.0)
+
+
+def test_concentration_raises_minute_gain_but_lowers_percent_gain():
+    """Hilfetext des Stoßzeiten-Reglers: bei 24 LKW, 4 Toren und 720 Minuten
+    Betriebszeitraum wächst im Mittel der Vorsprung von SPT und ERD gegenüber
+    FCFS in Minuten, prozentual sinkt er (für jede Zahl von Stoßzeiten des
+    Reglers)."""
+    for n_peaks in (1, 2, 3, 4):
+        minutes = {"erd": [], "spt": []}
+        percent = {"erd": [], "spt": []}
+        for concentration in (0.0, 0.25, 0.5, 0.75, 1.0):
+            total = {"fcfs": 0.0, "erd": 0.0, "spt": 0.0}
+            for seed in range(1, 101):
+                preferred, service, _ = generate_appointments(
+                    24, 4, seed=seed, operating_minutes=720.0, peak_concentration=concentration, n_peaks=n_peaks)
+                for key, rule in (("fcfs", fcfs_schedule), ("erd", erd_schedule), ("spt", spt_schedule)):
+                    dock, start = rule(preferred, service, 4)
+                    total[key] += evaluate_schedule(preferred, service, dock, start)["avg_waiting_min"]
+            for key in minutes:
+                minutes[key].append((total["fcfs"] - total[key]) / 100)
+                percent[key].append((total["fcfs"] - total[key]) / total["fcfs"])
+        for key in minutes:
+            assert minutes[key] == sorted(minutes[key]), (n_peaks, key, minutes[key])
+            assert percent[key] == sorted(percent[key], reverse=True), (n_peaks, key, percent[key])
 
 
 def test_spt_hand_constructed_case_where_naive_ordering_fails():

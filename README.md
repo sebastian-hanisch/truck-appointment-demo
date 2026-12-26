@@ -13,9 +13,8 @@ Jedem LKW muss ein (Tor, Startzeit)-Paar zugewiesen werden - keine Überlappung 
 am selben Tor, kein Start vor der bevorzugten Ankunftszeit (dem "Freigabetermin"), mit dem Ziel,
 die Gesamtwartezeit zu minimieren. Formal ein **Parallel-Maschinen-Scheduling-Problem mit
 Freigabeterminen** (jedes Tor ist eine "Maschine", jeder LKW ein "Auftrag" mit Bearbeitungsdauer
-und frühestem Starttermin) - eine gut untersuchte Problemklasse der Scheduling-Theorie,
-praxisrelevant unter dem Namen Truck Appointment Scheduling seit Häfen und Distributionszentren
-begonnen haben, feste Zeitfenster statt freier Anfahrt zu vergeben.
+und frühestem Starttermin). Die Vergabe solcher Zeitfenster an LKW heißt Truck Appointment
+Scheduling.
 
 ## Einordnung: warum ein neues Projekt statt einer Erweiterung
 
@@ -59,9 +58,8 @@ Modular wie bei den anderen Demos:
   - *SPT* (Shortest Processing Time first, ereignisgesteuert): sobald ein Tor frei wird,
     übernimmt unter den bereits verfügbaren LKW der mit der kürzesten Bearbeitungsdauer - siehe
     Korrektur unten.
-- **Wartezeit statt Kosten als Kennzahl:** Bewusst keine künstliche €-Umrechnung, da die
-  tatsächliche Kostenwirkung von Standzeiten stark vom Vertragsmodell mit den Spediteuren
-  abhängt.
+- **Wartezeit statt Kosten als Kennzahl:** Bewusst keine €-Umrechnung: Dafür wären Annahmen
+  über Standgeldsätze nötig, die die Demo nicht hat.
 - **Primäransicht "Ihr optimierter Terminplan"** von Anfang an: zeigt die beste der drei
   Methoden direkt, kein Algorithmus-Name in der Überschrift.
 - **Drei Ein-Klick-Beispielszenarien:** Ruhiger Tag, Schichtwechsel-Stoßzeit, Volle Auslastung.
@@ -72,10 +70,10 @@ Modular wie bei den anderen Demos:
   `SETTING_SPECS`-Muster und NaN/Infinity-Schutz von Anfang an.
 - **Mathematische Formulierung als eigener Expander:** formale Definition als $P_m \mid r_i
   \mid \sum C_i$ (Parallel-Maschinen-Scheduling mit Freigabeterminen, disjunktive und
-  binäre MILP-Form), NP-Schwere-Beleg über Lenstra/Rinnooy Kan/Brucker (1977), formale
-  Herleitung aller drei Konstruktionsregeln sowie ein Monotonie-Beweis dafür, warum lokale
-  Verbesserung hier wirkungslos bleibt - mit direktem Bezug auf die entsprechenden Funktionen
-  im Code.
+  binäre MILP-Form), NP-Schwere-Beleg (Lenstra und Shmoys, Satz 4.12), formale
+  Herleitung aller drei Konstruktionsregeln sowie die Begründung, warum das Neuplatzieren oder
+  Tauschen einzelner LKW hier nichts verbessert - mit direktem Bezug auf die entsprechenden
+  Funktionen im Code.
 
 ## Ein Konstruktionsfehler gefunden: statische SPT-Sortierung ignoriert Freigabetermine
 
@@ -90,29 +88,34 @@ kurzer Auftrag S (Dauer 1, erst ab Minute 50 verfügbar). Die naive Sortierung p
 und startet erst bei Minute 51 (Gesamtwartezeit 51). Die korrigierte, ereignisgesteuerte Version
 lässt das Tor sofort mit L loslegen (L ist zu dem Zeitpunkt der einzige verfügbare Auftrag),
 S wartet dann bis Minute 100 auf das freie Tor (Wartezeit 50, Gesamtwartezeit also 50
-statt 51) - eine Minute besser, und das Prinzip verallgemeinert sich.
+statt 51) - eine Minute besser. Allgemein gilt das nicht: Ist S schon ab Minute 30 verfügbar,
+wartet er im ereignisgesteuerten Plan 70 Minuten, im statisch sortierten beträgt die
+Gesamtwartezeit nur 31 Minuten (`test_static_spt_can_beat_event_driven_spt`).
 
 **Fix:** `spt_schedule()` in `tas_heuristics.py` simuliert den Betrieb jetzt ereignisgesteuert:
 sobald ein Tor frei wird, wird unter den zu diesem Zeitpunkt bereits verfügbaren, noch nicht
-eingeplanten LKW der mit der kürzesten Bearbeitungsdauer gewählt. Über 40 Zufallsinstanzen war
-diese Version nie schlechter und meist deutlich besser als die naive Sortierung (getestet in
-`test_spt_dominates_naive_static_spt_ordering`, das handkonstruierte Beispiel oben in
-`test_spt_hand_constructed_case_where_naive_ordering_fails`). Die naive Variante wurde aus der
-App entfernt (kein Nutzer sollte eine bekannt unterlegene Methode angeboten bekommen), bleibt
-aber über `_construct()` in den Tests referenzierbar, um den Fund reproduzierbar zu halten.
+eingeplanten LKW der mit der kürzesten Bearbeitungsdauer gewählt. In 40 Zufallsinstanzen (24
+LKW, 4 Tore) ist diese Version in allen 40 besser als die naive Sortierung, im Mittel um 14,1
+Minuten Ø-Wartezeit (getestet in `test_spt_dominates_naive_static_spt_ordering`, das
+handkonstruierte Beispiel oben in `test_spt_hand_constructed_case_where_naive_ordering_fails`).
+Die naive Variante wurde aus der App entfernt, bleibt aber über `_construct()` in den Tests
+referenzierbar, um den Fund reproduzierbar zu halten.
 
-## Eine geplante Erweiterung geprüft und verworfen: lokale Verbesserungssuche bringt nichts
+## Eine geplante Erweiterung geprüft und verworfen: Neuplatzieren und Tauschen bringen nichts
 
 Ursprünglich als drittes Verfahren geplant (analog zu `dock-demo`s 2-opt): eine lokale
-Verbesserungssuche auf der SPT-Konstruktion. Zwei Varianten wurden implementiert und
-benchmarkt - beide fanden in **0 von 300 Testinstanzen** irgendeine Verbesserung:
+Verbesserungssuche auf der SPT-Konstruktion. Zwei Varianten wurden geprüft, beide können die
+Gesamtwartezeit nicht senken:
 
 1. **Einzel-LKW-Neuplatzierung** (Relocate): jeden LKW einzeln aus seinem Slot entfernen und auf
    den frühestmöglichen freien Slot über alle Tore neu setzen, falls das seine Wartezeit senkt.
 2. **Paarweiser Tausch** (Swap): zwei LKW tauschen ihre (Tor, Startzeit)-Zuordnung, falls das
    die Summe ihrer beiden Wartezeiten senkt und an beiden neuen Positionen machbar ist.
 
-**Das ist kein Zufall, sondern beweisbar:** Bei einer ereignisgesteuerten Konstruktion wird
+**Beim Tausch** folgt das sofort: Die beiden Startzeiten werden nur vertauscht, die Summe der
+Wartezeiten (Summe der Startzeiten minus Summe der Wunschzeiten) bleibt also gleich.
+
+**Bei der Neuplatzierung** gilt: Bei einer ereignisgesteuerten Konstruktion wird
 jeder LKW zum Zeitpunkt seiner Einplanung bereits gegen alle zu dem Zeitpunkt bekannten
 Alternativen optimal platziert (frühestmöglicher Slot über alle Tore, gegeben die bis dahin
 getroffenen Buchungen). Eine nachträgliche Neubetrachtung eines einzelnen LKW gegen die
@@ -120,12 +123,12 @@ getroffenen Buchungen). Eine nachträgliche Neubetrachtung eines einzelnen LKW g
 (zum Einplanungszeitpunkt bekannte) Menge als Teilmenge enthält, plus alle später
 hinzugekommenen Buchungen - niemals weniger. Mehr mögliche Hindernisse können den
 frühestmöglichen Slot nur gleich lassen oder verschlechtern, nie verbessern. Deshalb kann eine
-einzelne Neuplatzierung (und, empirisch bestätigt, auch ein einzelner Tausch) nie einen
-früheren Slot finden, als die Konstruktion bereits gefunden hat.
+einzelne Neuplatzierung nie einen früheren Slot finden, als die Konstruktion bereits gefunden
+hat (an 25 Zufallsinstanzen auch automatisch geprüft, `tests/test_oracle_tas.py`).
 
-**Konsequenz:** Beide Implementierungen wurden nicht in die App übernommen. Die App bleibt bei
+**Konsequenz:** Beide Varianten wurden nicht in die App übernommen. Die App bleibt bei
 drei Konstruktionsheuristiken (FCFS, ERD, SPT) statt "Konstruktion + Verbesserung" wie bei
-`dock-demo` - für diese Problemklasse ist das der ehrliche, weil beweisbar vollständige Ansatz.
+`dock-demo`. Über das Optimum sagt das nichts: Die drei Regeln garantieren es nicht.
 
 ## Qualität der drei Verfahren
 
@@ -141,10 +144,11 @@ Seed-Zuordnung schwanken die Werte um einige Minuten, die Größenordnung blieb 
 (Frühere Angaben von ~12 / ~15 / ~27 min stammten aus einer nicht reproduzierbaren Einzelmessung und wurden durch diese Nachmessung ersetzt.
 Sie ist ein Mittel über Instanzen, kein Erwartungswert für ein bestimmtes Szenario.)
 
-Keine der drei Heuristiken hat eine Optimalitätsgarantie für mehrere parallele Tore mit
-unterschiedlichen Freigabeterminen (SPT ist nur für eine einzelne Maschine ohne Freigabetermine
-nachweislich optimal, Smith 1956) - in der Primäransicht gewinnt deshalb schlicht die Methode
-mit der geringsten Ø-Wartezeit für das jeweilige Szenario, nicht immer dieselbe.
+Keine der drei Heuristiken hat eine Optimalitätsgarantie bei unterschiedlichen
+Freigabeterminen. Ohne Freigabetermine ist SPT optimal, auf einer Maschine (Smith 1956, zitiert
+nach Lenstra und Shmoys) und in erweiterter Form auch auf mehreren identischen (Conway, Maxwell
+und Miller 1967, zitiert nach Graham u. a.). In der Primäransicht gewinnt deshalb schlicht die
+Methode mit der geringsten Ø-Wartezeit für das jeweilige Szenario, nicht immer dieselbe.
 
 ## Bewusst nicht enthalten (Scope-Entscheidung)
 
@@ -155,9 +159,18 @@ mit der geringsten Ø-Wartezeit für das jeweilige Szenario, nicht immer dieselb
   Zielgröße) - eine Erweiterung um harte Deadlines wäre ein eigenständiges Teilproblem
   (Earliest-Due-Date-Familie statt Earliest-Release-Date-Familie).
 - Keine mehrtägige Planung (ein einzelner Betriebstag).
-- Kein Metaheuristik-Verfahren - nachdem schon die einfache lokale Verbesserungssuche beweisbar
-  wirkungslos ist (siehe oben), würde eine Metaheuristik auf derselben Nachbarschaft am selben
-  Problem scheitern.
+- Kein Metaheuristik-Verfahren. Der Befund oben gilt nur für einzelnes Neuplatzieren und
+  Tauschen; ob Verfahren helfen, die die Reihenfolge an einem Tor samt Startzeiten ändern oder
+  Verschlechterungen zulassen, wurde nicht untersucht.
+
+## Literatur
+
+- J. K. Lenstra, D. B. Shmoys (Hrsg.): Elements of Scheduling,
+  [arXiv:2001.06005](https://arxiv.org/abs/2001.06005) (Korollar 4.2, Satz 4.12; das Ergebnis
+  von Satz 4.12 geht auf Lenstra, Rinnooy Kan und Brucker 1977 zurück)
+- R. L. Graham, E. L. Lawler, J. K. Lenstra, A. H. G. Rinnooy Kan (1979): Optimization and
+  approximation in deterministic sequencing and scheduling: a survey (gelesen in der
+  Vorabfassung CWI BW 82/77, [ir.cwi.nl](https://ir.cwi.nl/pub/9688))
 
 ## 1. Lokal ausführen
 
@@ -176,7 +189,7 @@ pip install -r requirements-dev.txt
 pytest tests/ -v
 ```
 
-64 Tests, laufen automatisch bei jedem Push/PR über GitHub Actions.
+66 Tests, laufen automatisch bei jedem Push/PR über GitHub Actions.
 
 ## 3. Kostenlos online stellen (Streamlit Community Cloud)
 

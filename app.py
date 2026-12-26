@@ -44,8 +44,8 @@ Anmeldereihenfolge ohne Priorisierung), **ERD** (Earliest-Release-Date-first, na
 sortiert) und **SPT** (Shortest-Processing-Time-first unter den jeweils verfügbaren LKW,
 ereignisgesteuert) – werden direkt verglichen. Zielgröße ist die Gesamtwartezeit: jeder LKW darf
 frühestens zu seiner Wunschzeit starten, ohne Überlappung mit anderen LKW am selben Tor. Ein
-Parallel-Maschinen-Scheduling-Problem mit Freigabeterminen – anders als die räumliche
-Tor-Zuordnung der Schwester-Demo kommt hier zum ersten Mal eine echte Zeitdimension dazu.
+Parallel-Maschinen-Scheduling-Problem mit Freigabeterminen – anders als bei der räumlichen
+Tor-Zuordnung der Schwester-Demo geht es hier um die Zeit.
 """
 )
 
@@ -110,7 +110,7 @@ with st.sidebar:
     n_docks = st.slider(
         "Anzahl Tore", *bounds("n_docks_slider"), key="n_docks_slider",
         help="Parallele Andockstellen - jedes Tor kann zu jedem Zeitpunkt genau einen LKW "
-        "bedienen. Mehr Tore bei gleicher LKW-Zahl bedeuten in der Regel kürzere Wartezeiten.",
+        "bedienen.",
     )
     operating_minutes = st.slider(
         "Betriebszeitraum (Minuten)", *bounds("operating_minutes_slider"), step=30.0, key="operating_minutes_slider",
@@ -122,8 +122,8 @@ with st.sidebar:
     peak_concentration = st.slider(
         "Konzentration auf Stoßzeiten", *bounds("peak_concentration_slider"), step=0.05, key="peak_concentration_slider",
         help="0 = Wunschzeiten gleichmäßig über den Tag verteilt, 1 = die meisten LKW wollen zu "
-        "einer von wenigen Stoßzeiten ankommen (z. B. Schichtwechsel). Je höher der Wert, desto "
-        "größer ist in der Regel der Vorteil von SPT (bei nicht überlasteten Toren auch von ERD) gegenüber FCFS in Minuten (prozentual sinkt er dagegen).",
+        "einer von wenigen Stoßzeiten ankommen (z. B. Schichtwechsel). Bei 24 LKW, 4 Toren und 720 Minuten Betriebszeitraum wächst "
+        "mit dem Wert im Mittel der Vorsprung von SPT und ERD gegenüber FCFS in Minuten, prozentual sinkt er.",
     )
     n_peaks = st.slider(
         "Anzahl Stoßzeiten", *bounds("n_peaks_slider"), key="n_peaks_slider",
@@ -229,7 +229,7 @@ if reduction_pct > 1.0:
     st.success(
         f"💡 Mit '{best['label']}' sinkt die durchschnittliche Wartezeit um "
         f"**{reduction_pct:.1f}%** gegenüber '{baseline['label']}' – weniger Standzeit für "
-        f"Spediteure und ein gleichmäßiger ausgelasteter Betrieb."
+        f"Spediteure."
     )
 
 fig_best = build_gantt_figure(
@@ -311,14 +311,11 @@ with st.expander("Wie funktioniert diese Demo?"):
 Überlappung mit anderen LKW am selben Tor, kein Start vor der bevorzugten Ankunftszeit, mit dem
 Ziel, die Gesamtwartezeit (Start − Wunschzeit, aufsummiert über alle LKW) zu minimieren. Formal
 ein **Parallel-Maschinen-Scheduling-Problem mit Freigabeterminen** (jedes Tor ist eine
-"Maschine", jeder LKW ein "Auftrag" mit Bearbeitungsdauer und frühestem Starttermin) - eine gut
-untersuchte Problemklasse der Scheduling-Theorie, praxisrelevant unter dem Namen Truck
-Appointment Scheduling seit Häfen und Distributionszentren begonnen haben, feste Zeitfenster
-statt freier Anfahrt zu vergeben (u. a. um Staus und Standzeiten an der Rampe zu vermeiden).
+"Maschine", jeder LKW ein "Auftrag" mit Bearbeitungsdauer und frühestem Starttermin). Die
+Vergabe solcher Zeitfenster an LKW heißt Truck Appointment Scheduling.
 
 **FCFS (Baseline):** LKW in Anmeldereihenfolge, jeweils an das Tor, an dem er am frühesten
-starten kann - repräsentiert eine Terminvergabe ohne gezielte Planung, wie sie ohne Software
-oft entsteht.
+starten kann - repräsentiert eine Terminvergabe ohne gezielte Planung.
 
 **ERD (Earliest Release Date first):** Bearbeitet LKW nach aufsteigender Wunschzeit statt
 Anmeldereihenfolge - eine naheliegende Priorisierung ("wer zuerst kommen will, wird zuerst
@@ -334,15 +331,13 @@ Scheduling-Theorie (Smith 1956 für eine einzelne Maschine ohne Freigabetermine 
 **Keine Optimalitätsgarantie:** Alle drei sind Konstruktionsheuristiken ohne Beweis für das
 global beste Ergebnis bei mehreren parallelen Toren mit unterschiedlichen Freigabeterminen - in
 Benchmarks liegt SPT meist deutlich vorn, aber nicht in jeder Einzelinstanz zwingend vor ERD
-(siehe README). Eine nachträgliche lokale Verbesserungssuche auf der SPT-Konstruktion wurde
-geprüft und wieder verworfen: sie fand in keiner von 300 Testinstanzen irgendeine Verbesserung -
-ein beweisbares, nicht nur empirisches Ergebnis (siehe README und Docstring von
-`tas_heuristics.py`).
+(siehe README). Auf dem SPT-Plan wurden außerdem das Neuplatzieren eines einzelnen LKW und der
+Tausch zweier LKW geprüft und wieder verworfen: beides kann die Gesamtwartezeit nicht senken
+(Begründung unten unter "Mathematische Formulierung").
 
-**In echten Projekten** kämen meist weitere Nebenbedingungen dazu (Pufferzeiten zwischen zwei
-LKW am selben Tor, Torkompatibilität für bestimmte Fahrzeugtypen, Verspätungen gegenüber der
-Zusage statt nur Wartezeit gegenüber dem Wunsch, mehrtägige statt eintägige Planung) - das
-Grundprinzip aus Konstruktion und Bewertung bleibt aber dasselbe.
+**Nicht im Modell:** Pufferzeiten zwischen zwei LKW am selben Tor, Torkompatibilität für
+bestimmte Fahrzeugtypen, Verspätungen gegenüber einer Zusage statt nur Wartezeit gegenüber dem
+Wunsch und mehrtägige Planung.
 """
     )
 
@@ -399,7 +394,9 @@ aussagekräftigere Wartezeit zeigt.
 Als binäres Programm mit Zuordnungsvariablen $x_{id} \in \{0,1\}$ (= 1, wenn LKW $i$ Tor $d$
 zugewiesen wird) und Reihenfolgevariablen $y_{ij} \in \{0,1\}$ (= 1, wenn $i$ vor $j$
 bearbeitet wird) - die gebräuchliche Form für Scheduling-MILPs mit Disjunktionen, linearisiert
-über eine hinreichend große Konstante $M$ (z. B. der Betriebszeitraum):
+über eine hinreichend große Konstante $M$. Der Betriebszeitraum reicht dafür nicht sicher, weil
+LKW auch nach Betriebsende beginnen können; $M = \max_i r_i + \sum_i p_i$ genügt, denn in einem
+Plan ohne unnötige Leerzeit endet jede Bearbeitung spätestens dann:
 """
     )
     st.latex(r"\min \; \sum_{i=1}^{n} (s_i - r_i)")
@@ -418,16 +415,18 @@ bearbeitet wird) - die gebräuchliche Form für Scheduling-MILPs mit Disjunktion
     st.markdown(
         r"""
 **Warum NP-schwer?** Ohne Freigabetermine löst die SPT-Regel das Ein-Maschinen-Problem
-$1 \| \sum C_i$ in Polynomialzeit exakt optimal (Smith 1956) - kürzeste Aufgaben zuerst
-minimiert nachweislich die Summe der Fertigstellungszeiten, und dieses Ergebnis lässt sich auf
-$m$ identische parallele Maschinen ohne Freigabetermine erweitern. Sobald jeder Auftrag aber
+$1 \| \sum C_i$ in Polynomialzeit exakt optimal (Smith 1956, zitiert nach Lenstra und Shmoys,
+Korollar 4.2) - kürzeste Aufgaben zuerst minimiert die Summe der Fertigstellungszeiten. Für $m$
+identische parallele Maschinen ohne Freigabetermine gibt es eine entsprechend erweiterte Regel
+(Conway, Maxwell und Miller 1967, zitiert nach Graham et al.). Sobald jeder Auftrag aber
 erst ab seinem eigenen $r_i$ verfügbar ist, kann SPT eine bereits verfügbare lange Aufgabe
 zugunsten einer erst später verfügbaren kurzen zurückstellen (siehe README, Abschnitt "Ein
-Konstruktionsfehler..." für ein handkonstruiertes Beispiel genau dieses Effekts) - Lenstra,
-Rinnooy Kan & Brucker (1977) zeigten, dass bereits das Ein-Maschinen-Problem mit
-Freigabeterminen $1 \mid r_i \mid \sum C_i$ NP-schwer ist. Da eine einzelne Maschine der
-Spezialfall $m=1$ des hier betrachteten Problems ist, ist $P_m \mid r_i \mid \sum C_i$
-für $m \geq 1$ ebenfalls NP-schwer.
+Konstruktionsfehler..." für ein handkonstruiertes Beispiel genau dieses Effekts). Schon das
+Ein-Maschinen-Problem mit Freigabeterminen $1 \mid r_i \mid \sum C_i$ ist im starken Sinn
+NP-schwer (Lenstra und Shmoys, Satz 4.12; das Ergebnis geht auf Lenstra, Rinnooy Kan und Brucker
+1977 zurück). Weil $m=1$ ein Spezialfall ist, ist das Problem mit der Torzahl als Teil der
+Eingabe ($P \mid r_i \mid \sum C_i$) damit ebenfalls NP-schwer; für eine feste Torzahl
+$m \geq 2$ folgt das aus diesem Argument allein nicht.
 
 **FCFS und ERD als gemeinsame Konstruktionsregel:** Beide verarbeiten die LKW in einer festen
 Reihenfolge (FCFS: Anmeldereihenfolge, ERD: aufsteigend nach $r_i$) und platzieren jeden LKW
@@ -464,19 +463,20 @@ $R \leftarrow R \setminus \{i^*\}$ - direkt umgesetzt in `spt_schedule()`: `dock
 entspricht $f_d$, `remaining` entspricht $R$, `available` entspricht $A(t)$, `chosen`
 entspricht $i^*$.
 
-**Warum lokale Verbesserung beweisbar nichts bringt:** $s_d(i \mid B_d)$ ist monoton in
+**Warum Neuplatzieren und Tauschen nichts bringen:** Tauschen zwei LKW ihre (Tor,
+Startzeit)-Paare, bleibt die Summe der Startzeiten und damit die Gesamtwartezeit gleich. Zum
+Neuplatzieren: $s_d(i \mid B_d)$ ist monoton in
 $B_d$ - je mehr Intervalle bereits gebucht sind, desto später oder gleich früh kann $i$ starten,
 nie früher: $B \subseteq B' \Rightarrow s_d(i \mid B) \leq s_d(i \mid B')$. Jeder LKW wird bei
 seiner Einplanung bereits gegen die zu diesem Zeitpunkt vollständige Buchungsmenge optimal
 platziert; die Buchungsmenge zum Ende der Konstruktion ist immer eine Obermenge davon. Eine
 nachträgliche Neuplatzierung eines einzelnen LKW gegen die fertige Konfiguration prüft ihn
 folglich gegen ein $B_d' \supseteq B_d$ - kann nach obiger Monotonie nie einen früheren Slot
-finden. Genau das bestätigten die 0 von 300 Testinstanzen im README, hier aber als Beweis statt
-Beobachtung.
+finden. Ein Test prüft das zusätzlich an 25 Zufallsinstanzen.
 
 **Bezug zum Code:** `evaluate_schedule()` in `tas_evaluation.py` berechnet exakt
-$\sum_i (s_i - r_i)$ von oben (`total_waiting_min`). Keines der drei Verfahren löst das Problem
-exakt: schon die reine Tor-Zuordnung hat $m^n$ Möglichkeiten, ganz ohne die zusätzliche
+$\sum_i (s_i - r_i)$ von oben (`total_waiting_min`). Keines der drei Verfahren garantiert das
+Optimum: schon die reine Tor-Zuordnung hat $m^n$ Möglichkeiten, ganz ohne die zusätzliche
 Reihenfolge je Tor mitzuzählen - bei $n=40$ LKW und $m=3$ Toren (Szenario "Volle Auslastung")
 bereits $3^{40} \approx 1.2 \times 10^{19}$, bei den in der Sidebar maximal einstellbaren
 $n=80$ LKW und $m=10$ Toren $10^{80}$ - vollständige Enumeration ist von vornherein
